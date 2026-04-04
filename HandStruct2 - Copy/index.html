@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="HandStruct — AR-style 3D creation app. Use hand gestures to create, move, scale and rotate 3D objects in augmented reality." />
+  <title>HandStruct · AR Creation Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="css/style.css" />
+
+  <!-- Three.js -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+
+  <!-- MediaPipe -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+
+<body>
+  <!-- ═══════════════════════════════════════════════════════
+       LOADING SCREEN
+  ══════════════════════════════════════════════════════════ -->
+  <div id="loading-screen" role="alert" aria-live="polite">
+    <div class="loading-logo">HANDSTRUCT</div>
+    <div class="loading-sub">AR Creation Lab</div>
+    <div class="loading-bar-wrap">
+      <div class="loading-bar" id="loading-bar"></div>
+    </div>
+    <div class="loading-text" id="loading-status">Initialising...</div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════
+       APP CONTAINER
+  ══════════════════════════════════════════════════════════ -->
+  <div id="app">
+
+    <!-- AR Webcam Background -->
+    <video id="webcam" autoplay playsinline muted
+           aria-label="Webcam AR background"></video>
+
+    <!-- Three.js canvas (transparent) -->
+    <canvas id="three-canvas" aria-label="3D AR scene"></canvas>
+
+    <!-- Hand tracking overlay -->
+    <canvas id="hand-overlay" aria-hidden="true"></canvas>
+
+    <!-- Vignette -->
+    <div id="vignette" aria-hidden="true"></div>
+
+    <!-- ══════════════════════════════════════════════════════
+         STATUS HUD (top-center)
+    ═══════════════════════════════════════════════════════ -->
+    <div id="status-hud">
+      <div id="status-badge" role="status" aria-live="polite">
+        <div id="status-dot"></div>
+        <span id="status-text">Loading</span>
+      </div>
+      <div id="object-count-badge" aria-live="polite">0 objects</div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════
+         MODE BAR (top-left)
+    ═══════════════════════════════════════════════════════ -->
+    <div id="mode-bar" role="navigation" aria-label="Mode selection">
+      <div class="mode-pill-label">⎍ Mode</div>
+      <div class="mode-pills" role="tablist">
+        <button class="mode-btn" data-mode="create"
+                role="tab" aria-label="Create mode (C)"
+                title="Create mode • Press C">
+          ✦ Create
+        </button>
+        <button class="mode-btn active" data-mode="edit"
+                role="tab" aria-label="Edit mode (E)" aria-selected="true"
+                title="Edit mode • Press E">
+          ◈ Edit
+        </button>
+        <button class="mode-btn" data-mode="transform"
+                role="tab" aria-label="Transform mode (T)"
+                title="Transform mode • Press T">
+          ↔ Transform
+        </button>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════
+         FLOATING TOOLBAR (bottom-center)
+    ═══════════════════════════════════════════════════════ -->
+    <div id="toolbar" role="toolbar" aria-label="Object creation and actions">
+
+      <!-- Shape group (built by Toolbar.js) -->
+      <div class="tb-group" id="shape-group" role="group" aria-label="Shape types"></div>
+
+      <div class="tb-divider" role="separator"></div>
+
+      <!-- Actions -->
+      <div class="tb-group" role="group" aria-label="Object actions">
+
+        <button class="tb-btn action" id="tb-copy"
+                title="Copy selected (Ctrl+C)" aria-label="Copy selected object">
+          <span>📋</span><span class="tb-btn-label">Copy</span>
+        </button>
+
+        <button class="tb-btn action" id="tb-paste"
+                title="Paste (Ctrl+V)" aria-label="Paste object">
+          <span>📄</span><span class="tb-btn-label">Paste</span>
+        </button>
+
+        <button class="tb-btn action" id="tb-duplicate"
+                title="Duplicate (Ctrl+D)" aria-label="Duplicate selected object">
+          <span>✨</span><span class="tb-btn-label">Dupe</span>
+        </button>
+
+        <button class="tb-btn action danger" id="tb-delete"
+                title="Delete (Del)" aria-label="Delete selected object">
+          <span>🗑</span><span class="tb-btn-label">Delete</span>
+        </button>
+
+      </div>
+
+      <div class="tb-divider" role="separator"></div>
+
+      <button class="tb-btn action danger" id="tb-clear"
+              title="Clear all objects" aria-label="Clear all objects">
+        <span>🧹</span><span class="tb-btn-label">Clear</span>
+      </button>
+
+      <div class="tb-divider" role="separator"></div>
+
+      <!-- Current mode label -->
+      <div id="toolbar-mode-label" aria-live="polite">◈ EDIT</div>
+
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════
+         COORDINATE READOUT (bottom-left)
+    ═══════════════════════════════════════════════════════ -->
+    <div id="coord-readout" role="status" aria-label="Selected object coordinates">
+      <div class="coord-item">
+        <span class="coord-axis">X</span>
+        <span class="coord-val" id="coord-x">0.00</span>
+      </div>
+      <div class="coord-item">
+        <span class="coord-axis">Y</span>
+        <span class="coord-val" id="coord-y">0.00</span>
+      </div>
+      <div class="coord-item">
+        <span class="coord-axis">Z</span>
+        <span class="coord-val" id="coord-z">0.00</span>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════
+         FPS COUNTER (bottom-right)
+    ═══════════════════════════════════════════════════════ -->
+    <div id="fps-counter" aria-hidden="true">-- FPS</div>
+
+    <!-- ══════════════════════════════════════════════════════
+         OBJECT LIST PANEL (right edge)
+    ═══════════════════════════════════════════════════════ -->
+    <div id="object-panel" role="complementary" aria-label="Objects in scene">
+      <div id="object-panel-header">
+        <span>⬡ Objects</span>
+        <span id="obj-panel-count">0</span>
+      </div>
+      <div id="object-list" role="list" aria-label="Object list">
+        <div class="obj-panel-empty">No objects yet.<br>Press C to create.</div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════
+         CONTEXTUAL INDICATORS
+    ═══════════════════════════════════════════════════════ -->
+
+    <!-- Two-hand gesture active -->
+    <div id="two-hand-hud" aria-live="polite">
+      ✌ Two-hand — Scale &amp; Rotate
+    </div>
+
+    <!-- Ghost preview (create mode) -->
+    <div id="ghost-indicator" aria-live="polite">
+      ✦ Move hand to place • Pinch to confirm
+    </div>
+
+    <!-- Gesture hint bar -->
+    <div id="gesture-hint" aria-live="polite">
+      ◈ Edit Mode — point to hover, pinch to select
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════
+         KEYBOARD SHORTCUT STRIP
+    ═══════════════════════════════════════════════════════ -->
+    <div id="shortcut-strip" aria-hidden="true">
+      <div class="shortcut-key"><kbd>C</kbd> Create</div>
+      <div class="shortcut-key"><kbd>E</kbd> Edit</div>
+      <div class="shortcut-key"><kbd>T</kbd> Transform</div>
+      <div class="shortcut-key"><kbd>1-5</kbd> Shapes</div>
+      <div class="shortcut-key"><kbd>Del</kbd> Delete</div>
+      <div class="shortcut-key"><kbd>Ctrl+D</kbd> Duplicate</div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════
+         FINGER GESTURE BADGE (center-left)
+    ═══════════════════════════════════════════════════════ -->
+    <div id="finger-gesture-badge" aria-live="polite" role="status"></div>
+
+    <!-- ══════════════════════════════════════════════════════
+         DELETE PROGRESS INDICATOR (follows finger)
+    ═══════════════════════════════════════════════════════ -->
+    <div id="delete-progress-wrap" aria-hidden="true" style="display: none;">
+      <svg id="delete-progress-ring" width="60" height="60" viewBox="0 0 60 60">
+        <circle class="ring-bg" cx="30" cy="30" r="26" />
+        <circle class="ring-fill" id="delete-fill" cx="30" cy="30" r="26" />
+      </svg>
+      <div id="delete-label">HOLD TO DELETE</div>
+    </div>
+
+    <!-- Toast notification -->
+    <div id="toast" role="status" aria-live="polite"></div>
+
+  </div><!-- /#app -->
+
+  <!-- ── Entry Point ────────────────────────────────────────── -->
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
